@@ -1,29 +1,32 @@
-"""Command line entry point: python -m pipeline <generate|load|transform|report|run>."""
+"""Command line entry point: python -m pipeline <step>."""
 
 import argparse
 import logging
 import os
 import subprocess
 import sys
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 
-import duckdb
-
-from pipeline.generate import generate
+from pipeline.dashboard import build_dashboard, collect
+from pipeline.extract import download, partition
 from pipeline.load import load
 
 ROOT = Path(__file__).resolve().parent.parent
-LANDING_DIR = ROOT / "data" / "landing"
-DB_PATH = ROOT / "data" / "warehouse.duckdb"
+SOURCE_DIR = ROOT / "data" / "olist" / "source"
+LANDING_DIR = ROOT / "data" / "olist" / "landing"
+DB_PATH = ROOT / "data" / "olist" / "warehouse.duckdb"
 DBT_DIR = ROOT / "dbt"
+DASHBOARD_PATH = ROOT / "docs" / "index.html"
 
 log = logging.getLogger("pipeline")
 
 
-def run_generate(args: argparse.Namespace) -> None:
-    files = generate(LANDING_DIR, args.start, args.days, args.seed)
-    log.info("generate: %d files for %d days", files, args.days)
+def run_extract(args: argparse.Namespace) -> None:
+    fetched = download(SOURCE_DIR)
+    log.info("extract: dataset %s", "downloaded" if fetched else "already present")
+    files = partition(SOURCE_DIR, LANDING_DIR, args.until)
+    log.info("extract: %d landing files written", files)
 
 
 def run_load(_: argparse.Namespace) -> None:
@@ -54,32 +57,30 @@ def run_transform(args: argparse.Namespace) -> None:
 
 
 def run_report(_: argparse.Namespace) -> None:
-    with duckdb.connect(str(DB_PATH), read_only=True) as con:
-        print("\nRevenue by month (UZS)")
-        for month, orders, revenue, aov in con.execute(
-            """
-            select strftime(order_date, '%Y-%m'), sum(completed_orders), sum(revenue),
-                   sum(revenue) / nullif(sum(completed_orders), 0)
-            from marts.mart_daily_sales group by 1 order by 1
-            """
-        ).fetchall():
-            print(
-                f"  {month}  orders={orders:>6,}  revenue={revenue:>16,.0f}  avg={aov or 0:>12,.0f}"
-            )
+    data = collect(DB_PATH)
+    kpis = data["kpis"]
+    print(f"\nSales                {kpis['sales']:>14,.0f} BRL")
+    print(f"Delivered orders     {kpis['delivered_orders']:>14,}")
+    print(f"Delivered late       {kpis['late_rate'] or 0:>14.1%}")
+    print(f"Average review       {kpis['average_review'] or 0:>14.2f}")
+    print(f"Repeat customers     {kpis['repeat_rate'] or 0:>14.1%}")
+    print("\nAverage review by delivery")
+    for row in data["delivery"]:
+        print(f"  {row['label']:<24} {row['value'] or 0:>5.2f}  orders={row['orders']:>7,}")
 
-        print("\nCustomer segments")
-        for segment, customers, revenue in con.execute(
-            """
-            select segment, count(*), sum(monetary)
-            from marts.mart_customer_rfm group by 1 order by 3 desc
-            """
-        ).fetchall():
-            print(f"  {segment:<10} customers={customers:>5,}  revenue={revenue:>16,.0f}")
+
+def run_dashboard(_: argparse.Namespace) -> None:
+    build_dashboard(DB_PATH, DASHBOARD_PATH)
+    log.info("dashboard: %s", DASHBOARD_PATH)
 
 
 def run_all(args: argparse.Namespace) -> None:
-    for step in (run_generate, run_load, run_transform, run_report):
+    for step in (run_extract, run_load, run_transform, run_report, run_dashboard):
         step(args)
+
+
+def month(text: str) -> str:
+    return datetime.strptime(text, "%Y-%m").strftime("%Y-%m")
 
 
 def main() -> int:
@@ -88,19 +89,18 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
 
     steps = {
-        "generate": (run_generate, "write simulated source files"),
+        "extract": (run_extract, "download the dataset and write monthly batches"),
         "load": (run_load, "load new or changed files into raw"),
         "transform": (run_transform, "build and test the dbt models"),
         "report": (run_report, "print headline metrics"),
+        "dashboard": (run_dashboard, "write the HTML dashboard to docs/index.html"),
         "run": (run_all, "run every step in order"),
     }
     for name, (handler, help_text) in steps.items():
         command = commands.add_parser(name, help=help_text)
         command.set_defaults(handler=handler)
-        if name in ("generate", "run"):
-            command.add_argument("--start", type=date.fromisoformat, default=date(2026, 1, 1))
-            command.add_argument("--days", type=int, default=180)
-            command.add_argument("--seed", type=int, default=42)
+        if name in ("extract", "run"):
+            command.add_argument("--until", type=month, help="last month to release, YYYY-MM")
         if name in ("transform", "run"):
             command.add_argument("--full-refresh", action="store_true")
 

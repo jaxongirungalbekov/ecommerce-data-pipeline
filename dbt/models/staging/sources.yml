@@ -3,10 +3,12 @@ version: 2
 sources:
   - name: raw
     schema: raw
-    description: Untyped CSV batches, loaded by pipeline/load.py.
+    description: Untyped CSV batches of the Olist dataset, loaded by pipeline/load.py.
     tables:
       - name: customers
-      - name: products
       - name: orders
       - name: order_items
       - name: payments
+      - name: reviews
+      - name: products
+      - name: category_translation

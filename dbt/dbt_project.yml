@@ -4,10 +4,15 @@ config-version: 2
 profile: ecommerce
 
 model-paths: ["models"]
+seed-paths: ["seeds"]
 test-paths: ["tests"]
 macro-paths: ["macros"]
 target-path: "target"
 clean-targets: ["target"]
+
+seeds:
+  ecommerce:
+    +schema: staging
 
 models:
   ecommerce:

@@ -1,12 +1,10 @@
--- One row per customer change event (not per customer).
+-- Olist issues a new customer_id for every order; customer_unique_id is the person.
+-- So this is one row per order-time sighting of a customer.
 select
-    customer_id::integer as customer_id,
-    trim(full_name) as full_name,
-    lower(trim(email)) as email,
-    coalesce(nullif(trim(city), ''), 'Unknown') as city,
-    created_at::timestamp as created_at,
-    updated_at::timestamp as updated_at
+    customer_id as order_customer_id,
+    customer_unique_id as customer_id,
+    lower(trim(customer_city)) as city,
+    upper(trim(customer_state)) as state_code,
+    seen_at::timestamp as seen_at
 from {{ source('raw', 'customers') }}
-qualify row_number() over (
-    partition by customer_id, updated_at order by _loaded_at desc
-) = 1
+qualify row_number() over (partition by customer_id order by _loaded_at desc) = 1

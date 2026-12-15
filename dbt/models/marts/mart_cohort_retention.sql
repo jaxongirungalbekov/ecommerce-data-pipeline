@@ -4,7 +4,7 @@ with activity as (
         customer_id,
         date_trunc('month', order_date)::date as order_month
     from {{ ref('fct_orders') }}
-    where status <> 'cancelled'
+    where status not in ('canceled', 'unavailable')
 ),
 
 cohorts as (

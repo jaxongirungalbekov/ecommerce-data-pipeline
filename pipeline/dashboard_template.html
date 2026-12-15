@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E-commerce sales dashboard</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --muted: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,.10); --series: #257de0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --muted: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,.10); --series: #338ced;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--page); color: var(--ink);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+main { max-width: 1120px; margin: 0 auto; padding: 32px 20px 48px; }
+h1 { font-size: 24px; line-height: 1.25; margin: 0 0 4px; }
+h2 { font-size: 16px; margin: 0; }
+p { margin: 0; color: var(--muted); }
+.kpis { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 20px 48px; margin: 28px 0; }
+.kpi .value { font-size: 24px; font-weight: 600; line-height: 1.2; }
+.kpi.hero .value { font-size: 52px; line-height: 1.05; }
+.kpi .label { color: var(--muted); }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 20px; min-width: 0;
+}
+.wide { grid-column: 1 / -1; }
+.chart { margin-top: 16px; }
+@media (max-width: 760px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+
+.bar {
+  display: grid; grid-template-columns: 144px minmax(0, 1fr); gap: 12px;
+  align-items: center; height: 32px; border-radius: 4px;
+}
+.track { display: flex; align-items: center; gap: 8px; border-left: 1px solid var(--axis); height: 100%; }
+.fill { height: 18px; background: var(--series); border-radius: 0 4px 4px 0; flex: none; }
+.bar:hover .fill, .bar:focus-visible .fill { filter: brightness(1.12); }
+.amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
+
+svg { display: block; width: 100%; overflow: visible; }
+svg text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+svg .end { fill: var(--ink); font-weight: 600; }
+
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th { font-weight: 400; color: var(--muted); text-align: right; padding: 6px 10px; white-space: nowrap; }
+td { text-align: right; padding: 6px 10px; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+details { margin-top: 14px; }
+summary { cursor: pointer; color: var(--muted); width: fit-content; }
+details .scroll { max-height: 260px; overflow-y: auto; margin-top: 8px; }
+details td { border-top: 1px solid var(--grid); }
+
+#tip {
+  position: fixed; z-index: 1; pointer-events: none; visibility: hidden; left: 0; top: 0;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.14); padding: 8px 12px; white-space: nowrap;
+}
+#tip .head { color: var(--muted); }
+#tip .row { display: flex; gap: 8px; align-items: baseline; }
+#tip .row span { color: var(--muted); }
+footer { margin-top: 24px; color: var(--muted); }
+a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>E-commerce sales</h1>
+    <p id="coverage"></p>
+  </header>
+  <section class="kpis" id="kpis" aria-label="Headline figures"></section>
+  <div class="grid">
+    <section class="card wide">
+      <h2>Daily sales, 7-day average</h2>
+      <p id="daily-note"></p>
+      <div class="chart" id="daily"></div>
+      <details><summary>View as table</summary><div class="scroll" id="daily-table"></div></details>
+    </section>
+    <section class="card wide">
+      <h2>Average review by delivery against the promised date</h2>
+      <p>Review scores run from 1 to 5</p>
+      <div class="chart" id="delivery"></div>
+    </section>
+    <section class="card">
+      <h2>Sales by category</h2>
+      <p id="categories-note"></p>
+      <div class="chart" id="categories"></div>
+      <details><summary>View all as table</summary><div class="scroll" id="categories-table"></div></details>
+    </section>
+    <section class="card">
+      <h2>Sales by state</h2>
+      <p id="states-note"></p>
+      <div class="chart" id="states"></div>
+      <details><summary>View all as table</summary><div class="scroll" id="states-table"></div></details>
+    </section>
+  </div>
+  <footer>
+    Data: <a href="https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce">Brazilian E-Commerce
+    Public Dataset by Olist</a>, aggregated, under
+    <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>.
+    Sales are item prices on delivered orders, without freight.
+  </footer>
+</main>
+<div id="tip" role="status"></div>
+
+<script type="application/json" id="data">__DATA__</script>
+<script>
+const data = JSON.parse(document.getElementById("data").textContent);
+const $ = id => document.getElementById(id);
+const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+const full = new Intl.NumberFormat("en", { maximumFractionDigits: 0 });
+const percent = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 1 });
+const dayFormat = new Intl.DateTimeFormat("en", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const monthFormat = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
+const asDay = text => dayFormat.format(new Date(text + "T00:00:00Z"));
+
+// Every label goes in as text, never as markup.
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function svg(tag, attributes, text) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+const tip = $("tip");
+function showTip(x, y, head, rows) {
+  tip.replaceChildren(el("div", "head", head));
+  for (const [value, label] of rows) {
+    const row = el("div", "row");
+    row.append(el("strong", "", value), el("span", "", label));
+    tip.append(row);
+  }
+  const box = tip.getBoundingClientRect();
+  const left = x + 14 + box.width > innerWidth - 8 ? x - box.width - 14 : x + 14;
+  tip.style.left = Math.max(8, left) + "px";
+  tip.style.top = Math.max(8, Math.min(y - box.height - 10, innerHeight - box.height - 8)) + "px";
+  tip.style.visibility = "visible";
+}
+const hideTip = () => { tip.style.visibility = "hidden"; };
+addEventListener("scroll", hideTip, { passive: true });
+
+function table(headers, rows) {
+  const node = el("table"), head = el("tr"), body = el("tbody"), thead = el("thead");
+  headers.forEach(text => head.append(el("th", "", text)));
+  thead.append(head);
+  for (const values of rows) {
+    const row = el("tr");
+    values.forEach(value => row.append(el("td", "", value)));
+    body.append(row);
+  }
+  node.append(thead, body);
+  return node;
+}
+
+function drawKpis() {
+  const k = data.kpis;
+  $("coverage").textContent = `Olist marketplace, Brazil. Orders placed ${asDay(k.first_day)} to ${asDay(k.last_day)}`;
+  const items = [
+    ["R$" + compact.format(k.sales), "Sales"],
+    [full.format(k.delivered_orders), "Delivered orders"],
+    [percent.format(k.late_rate || 0), "Delivered late"],
+    [(k.average_review || 0).toFixed(2), "Average review, out of 5"],
+    [percent.format(k.repeat_rate || 0), "Customers who ordered again"],
+  ];
+  items.forEach(([value, label], index) => {
+    const tile = el("div", index ? "kpi" : "kpi hero");
+    tile.append(el("div", "value", value), el("div", "label", label));
+    $("kpis").append(tile);
+  });
+  $("daily-note").textContent = "BRL, by purchase date. The sparse first orders of 2016 are not shown, and the dataset thins out in its last week.";
+}
+
+// format: the label at the bar's tip; details: the tooltip rows.
+function drawBars(id, rows, format, details) {
+  const largest = Math.max(...rows.map(row => row.value), 0) || 1;
+  for (const row of rows) {
+    const bar = el("div", "bar"), track = el("div", "track"), fill = el("div", "fill");
+    // 64px stays free for the value at the bar's tip.
+    fill.style.width = `calc((100% - 64px) * ${row.value / largest})`;
+    track.append(fill, el("span", "amount", format(row.value)));
+    bar.append(el("span", "", row.label), track);
+    const lines = details(row);
+    bar.tabIndex = 0;
+    bar.setAttribute("role", "img");
+    bar.setAttribute("aria-label", `${row.label}: ${lines.map(line => line.join(" ")).join(", ")}`);
+    bar.addEventListener("pointermove", e => showTip(e.clientX, e.clientY, row.label, lines));
+    bar.addEventListener("focus", () => {
+      const box = fill.getBoundingClientRect();
+      showTip(box.right, box.top, row.label, lines);
+    });
+    bar.addEventListener("pointerleave", hideTip);
+    bar.addEventListener("blur", hideTip);
+    $(id).append(bar);
+  }
+}
+
+// Show the largest rows and say how much of the total they cover.
+function drawTop(id, noun, details) {
+  const rows = data[id].filter(row => row.value > 0), top = rows.slice(0, 10);
+  const sum = list => list.reduce((total, row) => total + row.value, 0);
+  const total = sum(rows) || 1;
+  $(id + "-note").textContent = rows.length > top.length
+    ? `BRL. Top ${top.length} of ${rows.length} ${noun}, ${percent.format(sum(top) / total)} of sales`
+    : "BRL";
+  drawBars(id, top, value => compact.format(value), row =>
+    [[full.format(row.value), "BRL"], [percent.format(row.value / total), "of sales"], ...details(row)]);
+}
+
+function drawDaily() {
+  const rows = data.daily, host = $("daily");
+  const width = host.clientWidth, height = 260;
+  const pad = { top: 12, right: 56, bottom: 26, left: 48 };
+  const points = rows.map((row, index) => ({ ...row, index })).filter(row => row.average !== null);
+  if (!points.length) { host.textContent = "At least seven days of data are needed."; return; }
+
+  const peak = Math.max(...points.map(p => p.average), 1);
+  const power = 10 ** Math.floor(Math.log10(peak / 4));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * power).find(s => s * 4 >= peak);
+  const top = Math.ceil(peak / step) * step;
+  const x = i => pad.left + i / (rows.length - 1) * (width - pad.left - pad.right);
+  const y = v => height - pad.bottom - v / top * (height - pad.top - pad.bottom);
+
+  const chart = svg("svg", { viewBox: `0 0 ${width} ${height}`, height, tabindex: 0, role: "img",
+    "aria-label": "Seven-day average of daily sales. Use the left and right arrow keys to read values." });
+  for (let value = 0; value <= top + step / 2; value += step) {
+    chart.append(svg("line", { x1: pad.left, x2: width - pad.right, y1: y(value), y2: y(value),
+      stroke: value ? "var(--grid)" : "var(--axis)" }));
+    chart.append(svg("text", { x: pad.left - 8, y: y(value) + 4, "text-anchor": "end" }, compact.format(value)));
+  }
+  const months = rows.map((row, index) => ({ row, index })).filter(m => m.row.day.endsWith("-01"));
+  const every = Math.ceil(months.length * 60 / (width - pad.left - pad.right));
+  months.filter((_, i) => i % every === 0).forEach(({ row, index }) =>
+    chart.append(svg("text", { x: x(index), y: height - 6 }, monthFormat.format(new Date(row.day + "T00:00:00Z")) + (row.day.slice(5, 7) === "01" ? " " + row.day.slice(0, 4) : ""))));
+
+  const line = points.map((p, i) => `${i ? "L" : "M"}${x(p.index).toFixed(1)},${y(p.average).toFixed(1)}`).join("");
+  const last = points.at(-1);
+  chart.append(
+    svg("path", { d: `${line}L${x(last.index)},${y(0)}L${x(points[0].index)},${y(0)}Z`, fill: "var(--series)", "fill-opacity": .1 }),
+    svg("path", { d: line, fill: "none", stroke: "var(--series)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+  chart.append(svg("text", { class: "end", x: x(last.index) + 10, y: y(last.average) + 4 }, compact.format(last.average)));
+
+  const hair = svg("line", { y1: pad.top, y2: y(0), stroke: "var(--axis)", visibility: "hidden" });
+  const dot = svg("circle", { r: 5, fill: "var(--series)", stroke: "var(--surface)", "stroke-width": 2 });
+  chart.append(hair, dot);
+  let current = points.length - 1;
+  const rest = () => {
+    hideTip();
+    hair.setAttribute("visibility", "hidden");
+    dot.setAttribute("cx", x(last.index));
+    dot.setAttribute("cy", y(last.average));
+  };
+  const select = i => {
+    current = Math.max(0, Math.min(points.length - 1, i));
+    const p = points[current], box = chart.getBoundingClientRect();
+    hair.setAttribute("x1", x(p.index));
+    hair.setAttribute("x2", x(p.index));
+    hair.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", x(p.index));
+    dot.setAttribute("cy", y(p.average));
+    showTip(box.left + x(p.index), box.top + y(p.average), asDay(p.day),
+      [[full.format(p.average), "BRL, 7-day average"], [full.format(p.sales), "BRL that day"]]);
+  };
+  chart.addEventListener("pointermove", e => {
+    const offset = e.clientX - chart.getBoundingClientRect().left - pad.left;
+    select(Math.round(offset / (width - pad.left - pad.right) * (rows.length - 1)) - points[0].index);
+  });
+  chart.addEventListener("pointerleave", rest);
+  chart.addEventListener("focus", () => select(current));
+  chart.addEventListener("blur", rest);
+  chart.addEventListener("keydown", e => {
+    const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (move) { e.preventDefault(); select(current + move); }
+  });
+  rest();
+  host.replaceChildren(chart);
+}
+
+const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
+data.categories.forEach(row => { row.label = capital(row.label); });
+
+drawKpis();
+drawDaily();
+drawBars("delivery", data.delivery.filter(row => row.value !== null), value => value.toFixed(2),
+  row => [[row.value.toFixed(2), "average review"], [full.format(row.orders), "orders"]]);
+drawTop("categories", "categories", () => []);
+drawTop("states", "states", row =>
+  [[full.format(row.orders), "delivered orders"], [percent.format(row.late_rate || 0), "delivered late"]]);
+$("daily-table").append(table(["Day", "Sales, BRL", "7-day average, BRL"],
+  data.daily.map(row => [row.day, full.format(row.sales), row.average === null ? "" : full.format(row.average)])));
+$("categories-table").append(table(["Category", "Sales, BRL"],
+  data.categories.map(row => [row.label, full.format(row.value)])));
+$("states-table").append(table(["State", "Sales, BRL", "Delivered orders", "Delivered late"],
+  data.states.map(row => [row.label, full.format(row.value), full.format(row.orders), percent.format(row.late_rate || 0)])));
+let drawnWidth = $("daily").clientWidth;
+new ResizeObserver(() => {
+  if ($("daily").clientWidth !== drawnWidth) { drawnWidth = $("daily").clientWidth; drawDaily(); }
+}).observe($("daily"));
+</script>
+</body>
+</html>

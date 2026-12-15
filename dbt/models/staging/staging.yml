@@ -1,12 +1,24 @@
 version: 2
 
+seeds:
+  - name: brazil_states
+    columns:
+      - name: state_code
+        data_tests: [not_null, unique]
+
 models:
   - name: stg_customers
     columns:
+      - name: order_customer_id
+        data_tests: [not_null, unique]
       - name: customer_id
         data_tests: [not_null]
-      - name: email
-        data_tests: [not_null]
+      - name: state_code
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('brazil_states')
+                field: state_code
   - name: stg_products
     columns:
       - name: product_id
@@ -19,7 +31,15 @@ models:
         data_tests:
           - accepted_values:
               arguments:
-                values: [placed, delivered, cancelled, returned]
+                values:
+                  - created
+                  - approved
+                  - invoiced
+                  - processing
+                  - shipped
+                  - delivered
+                  - canceled
+                  - unavailable
   - name: stg_order_items
     columns:
       - name: order_id
@@ -31,10 +51,18 @@ models:
                 field: order_id
   - name: stg_payments
     columns:
-      - name: payment_id
-        data_tests: [not_null, unique]
-      - name: payment_method
+      - name: payment_type
         data_tests:
           - accepted_values:
               arguments:
-                values: [card, cash, installment]
+                values: [credit_card, boleto, voucher, debit_card, not_defined]
+  - name: stg_reviews
+    columns:
+      - name: order_id
+        data_tests: [not_null, unique]
+      - name: review_score
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5]
+                quote: false

@@ -1,5 +1,5 @@
 with bounds as (
-    select min(ordered_at)::date as first_day, max(ordered_at)::date as last_day
+    select min(purchased_at)::date as first_day, max(purchased_at)::date as last_day
     from {{ ref('stg_orders') }}
 ),
 

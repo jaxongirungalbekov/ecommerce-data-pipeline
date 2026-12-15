@@ -1,11 +1,10 @@
--- Current state of each product.
+-- Two categories have no English translation and keep their Portuguese name.
 select
-    product_id::integer as product_id,
-    trim(product_name) as product_name,
-    category,
-    unit_price::decimal(18, 2) as unit_price,
-    updated_at::timestamp as updated_at
-from {{ source('raw', 'products') }}
-qualify row_number() over (
-    partition by product_id order by updated_at::timestamp desc, _loaded_at desc
-) = 1
+    products.product_id,
+    coalesce(
+        replace(coalesce(translation.category_english, products.category), '_', ' '),
+        'unknown'
+    ) as category
+from {{ source('raw', 'products') }} as products
+left join {{ source('raw', 'category_translation') }} as translation
+    on products.category = translation.category

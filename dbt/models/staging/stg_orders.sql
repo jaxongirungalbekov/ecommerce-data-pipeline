@@ -1,12 +1,14 @@
--- Latest known state of each order: drops re-delivered rows and older statuses.
+-- Latest known state of each order. File names sort by month, so the greatest one
+-- holds the newest snapshot.
 select
-    order_id::integer as order_id,
-    customer_id::integer as customer_id,
+    order_id,
+    customer_id as order_customer_id,
     lower(trim(status)) as status,
-    ordered_at::timestamp as ordered_at,
-    updated_at::timestamp as updated_at,
+    purchased_at::timestamp as purchased_at,
+    approved_at::timestamp as approved_at,
+    shipped_at::timestamp as shipped_at,
+    delivered_at::timestamp as delivered_at,
+    estimated_delivery_date::date as estimated_delivery_date,
     _loaded_at as loaded_at
 from {{ source('raw', 'orders') }}
-qualify row_number() over (
-    partition by order_id order by updated_at::timestamp desc, _loaded_at desc
-) = 1
+qualify row_number() over (partition by order_id order by _source_file desc) = 1

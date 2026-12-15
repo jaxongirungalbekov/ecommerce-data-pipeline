@@ -3,5 +3,5 @@ ecommerce:
   outputs:
     dev:
       type: duckdb
-      path: "{{ env_var('DUCKDB_PATH', '../data/warehouse.duckdb') }}"
+      path: "{{ env_var('DUCKDB_PATH', '../data/olist/warehouse.duckdb') }}"
       threads: 4

@@ -2,12 +2,14 @@ version: 2
 
 models:
   - name: dim_customers
-    description: Customer history (SCD type 2), one row per version.
+    description: Customer locations over time (SCD type 2), one row per version.
     columns:
       - name: customer_key
         data_tests: [not_null, unique]
+      - name: state_name
+        data_tests: [not_null]
   - name: dim_products
-    description: Current product attributes (SCD type 1).
+    description: Products with their English category name.
     columns:
       - name: product_id
         data_tests: [not_null, unique]
@@ -29,9 +31,11 @@ models:
               arguments:
                 to: ref('dim_customers')
                 field: customer_key
-      - name: revenue
-        description: Order amount in UZS if delivered, otherwise 0.
+      - name: sales_amount
+        description: Item prices in BRL without freight if delivered, otherwise 0.
         data_tests: [not_null]
+      - name: days_after_estimate
+        description: Delivery date minus promised date. Negative means early.
   - name: fct_order_items
     description: One row per order line.
     columns:
@@ -43,12 +47,12 @@ models:
                 to: ref('dim_products')
                 field: product_id
   - name: mart_daily_sales
-    description: Orders and revenue per calendar day.
+    description: Orders and sales per calendar day.
     columns:
       - name: order_date
         data_tests: [not_null, unique]
   - name: mart_customer_rfm
-    description: RFM scores and segment per customer.
+    description: Recency, frequency and monetary value per customer.
     columns:
       - name: customer_id
         data_tests: [not_null, unique]
@@ -57,3 +61,8 @@ models:
     columns:
       - name: cohort_month
         data_tests: [not_null]
+  - name: mart_delivery_experience
+    description: Review scores by delivery against the promised date.
+    columns:
+      - name: delivery_bucket
+        data_tests: [not_null, unique]

@@ -18,7 +18,31 @@ from pathlib import Path
 
 import duckdb
 
-from pipeline.generate import COLUMNS
+# The contract between the landing files and the raw tables.
+COLUMNS = {
+    "customers": [
+        "customer_id",
+        "customer_unique_id",
+        "customer_city",
+        "customer_state",
+        "seen_at",
+    ],
+    "orders": [
+        "order_id",
+        "customer_id",
+        "status",
+        "purchased_at",
+        "approved_at",
+        "shipped_at",
+        "delivered_at",
+        "estimated_delivery_date",
+    ],
+    "order_items": ["order_id", "line_number", "product_id", "price", "freight_value"],
+    "payments": ["order_id", "payment_sequential", "payment_type", "payment_value"],
+    "reviews": ["review_id", "order_id", "review_score", "answered_at"],
+    "products": ["product_id", "category"],
+    "category_translation": ["category", "category_english"],
+}
 
 
 @dataclass
@@ -75,7 +99,10 @@ def load(landing_dir: Path, db_path: Path) -> LoadResult:
                         f"""
                         insert into raw.{entity} ({names}, _source_file, _loaded_at)
                         select {names}, ?, ?
-                        from read_csv(?, header = true, delim = ',', columns = {types})
+                        from read_csv(
+                            ?, header = true, delim = ',', quote = '"', escape = '"',
+                            columns = {types}
+                        )
                         """,
                         [source_file, loaded_at, str(path)],
                     ).fetchone()[0]
