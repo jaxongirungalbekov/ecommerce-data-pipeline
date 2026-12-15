@@ -1,0 +1,59 @@
+version: 2
+
+models:
+  - name: dim_customers
+    description: Customer history (SCD type 2), one row per version.
+    columns:
+      - name: customer_key
+        data_tests: [not_null, unique]
+  - name: dim_products
+    description: Current product attributes (SCD type 1).
+    columns:
+      - name: product_id
+        data_tests: [not_null, unique]
+  - name: dim_date
+    description: Calendar covering the order date range.
+    columns:
+      - name: date_day
+        data_tests: [not_null, unique]
+  - name: fct_orders
+    description: One row per order, built incrementally.
+    columns:
+      - name: order_id
+        data_tests: [not_null, unique]
+      - name: customer_key
+        description: Customer version valid when the order was placed.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_key
+      - name: revenue
+        description: Order amount in UZS if delivered, otherwise 0.
+        data_tests: [not_null]
+  - name: fct_order_items
+    description: One row per order line.
+    columns:
+      - name: product_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_products')
+                field: product_id
+  - name: mart_daily_sales
+    description: Orders and revenue per calendar day.
+    columns:
+      - name: order_date
+        data_tests: [not_null, unique]
+  - name: mart_customer_rfm
+    description: RFM scores and segment per customer.
+    columns:
+      - name: customer_id
+        data_tests: [not_null, unique]
+  - name: mart_cohort_retention
+    description: Monthly retention by first-order cohort.
+    columns:
+      - name: cohort_month
+        data_tests: [not_null]
